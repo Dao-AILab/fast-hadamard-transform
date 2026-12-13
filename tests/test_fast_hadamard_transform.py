@@ -3,6 +3,7 @@
 import math
 
 import torch
+import torch.nn.functional as F
 import pytest
 
 from einops import rearrange, repeat
@@ -103,11 +104,12 @@ def test_fast_hadamard_transform_base_backward(fn, base, log_n, dtype):
         scale = 1 / math.sqrt(dim)
         rows = torch.randperm(dim, device=device)[:n_probes]
         cols = torch.randperm(dim, device=device)[:n_probes]
-        eye = torch.eye(dim, device=device, dtype=dtype)
+        e_rows = F.one_hot(rows, dim).to(dtype)
+        e_cols = F.one_hot(cols, dim).to(dtype)
 
-        A_rows = fn(eye[rows], scale=scale)  # A[rows, :]
+        A_rows = fn(e_rows, scale=scale)  # A[rows, :]
         x = torch.zeros(len(cols), dim, device=device, dtype=dtype).requires_grad_()
-        fn(x, scale=scale).backward(eye[cols])
+        fn(x, scale=scale).backward(e_cols)
         A_cols = x.grad  # row k is A[:, cols[k]]
 
         expected = A_rows[:, cols].float()  # A[rows, cols]
