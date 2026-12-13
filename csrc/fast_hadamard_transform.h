@@ -16,6 +16,10 @@ struct HadamardParamsBase {
 
     float scale;
 
+    // Multiply by the transpose of the transform matrix (used in the backward pass).
+    // Only matters for the variants whose base matrix is not symmetric (20N, 28N, 40N).
+    bool transpose;
+
     // Common data pointers.
     void *__restrict__ x_ptr;
     void *__restrict__ out_ptr;

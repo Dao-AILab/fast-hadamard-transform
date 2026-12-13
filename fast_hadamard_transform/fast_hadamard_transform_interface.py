@@ -80,9 +80,9 @@ class HadamardTransform20NFn(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, dout):
-        # The Hadamard transform matrix is symmetric, so in the backward pass we multiply by its
-        # transpose, which is itself.
-        return fast_hadamard_transform_cuda.fast_hadamard_transform_20N(dout, ctx._hadamard_transform_scale), None
+        # Unlike the power-of-2 and 12N cases, the 20 x 20 base matrix is not symmetric, so in the
+        # backward pass we need to multiply by the transpose of the transform matrix.
+        return fast_hadamard_transform_cuda.fast_hadamard_transform_20N(dout, ctx._hadamard_transform_scale, True), None
 
 
 def hadamard_transform_20N(x, scale=1.0):
@@ -108,9 +108,9 @@ class HadamardTransform28NFn(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, dout):
-        # The Hadamard transform matrix is symmetric, so in the backward pass we multiply by its
-        # transpose, which is itself.
-        return fast_hadamard_transform_cuda.fast_hadamard_transform_28N(dout, ctx._hadamard_transform_scale), None
+        # Unlike the power-of-2 and 12N cases, the 28 x 28 base matrix is not symmetric, so in the
+        # backward pass we need to multiply by the transpose of the transform matrix.
+        return fast_hadamard_transform_cuda.fast_hadamard_transform_28N(dout, ctx._hadamard_transform_scale, True), None
 
 
 def hadamard_transform_28N(x, scale=1.0):
@@ -136,9 +136,9 @@ class HadamardTransform40NFn(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, dout):
-        # The Hadamard transform matrix is symmetric, so in the backward pass we multiply by its
-        # transpose, which is itself.
-        return fast_hadamard_transform_cuda.fast_hadamard_transform_40N(dout, ctx._hadamard_transform_scale), None
+        # Unlike the power-of-2 and 12N cases, the 40 x 40 base matrix is not symmetric, so in the
+        # backward pass we need to multiply by the transpose of the transform matrix.
+        return fast_hadamard_transform_cuda.fast_hadamard_transform_40N(dout, ctx._hadamard_transform_scale, True), None
 
 def hadamard_transform_40N(x, scale=1.0):
     """
