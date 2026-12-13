@@ -150,7 +150,7 @@ header = """
 """
 
 template = """
-__device__ __forceinline__ void hadamard_mult_thread_{N}(float x[{N}]) {
+__device__ __forceinline__ void hadamard_mult_thread_{N}{SUFFIX}(float x[{N}]) {
     float out[{N}];
     {code}
     #pragma unroll
@@ -166,19 +166,26 @@ def string_to_array(string):
     return np.stack([np.fromstring(" ".join(string[i]), dtype=np.int32, sep=' ') for i in range(len(string))])
 
 
-def array_code_gen(arr):
+def array_code_gen(arr, suffix=""):
     N = arr.shape[0]
     assert arr.shape[0] == arr.shape[1]
     out = []
     for i in range(N):
         out.append(f"out[{i}] = " + " ".join([f"{'+' if arr[i, j] == 1 else '-'} x[{j}]" for j in range(N)]) + ";")
-    return template.replace("{N}", str(N)).replace("{code}", '\n    '.join(out))
+    return template.replace("{N}", str(N)).replace("{SUFFIX}", suffix).replace("{code}", '\n    '.join(out))
 
 
 
 def main():
     output_dir = Path(__file__).parent / "fast_hadamard_transform_special.h"
-    output_dir.write_text(header + array_code_gen(string_to_array(had_12_paley)) + array_code_gen(string_to_array(had_20_will)) + array_code_gen(string_to_array(had_28_will)) + array_code_gen(string_to_array(had_40_tpal)))
+    arrays = [string_to_array(s) for s in (had_12_paley, had_20_will, had_28_will, had_40_tpal)]
+    code = header + "".join(array_code_gen(arr) for arr in arrays)
+    # The backward pass multiplies by the transpose. had_12_paley is symmetric, the others are
+    # not, so they need a separate transposed kernel.
+    for arr in arrays:
+        if not np.array_equal(arr, arr.T):
+            code += array_code_gen(arr.T, suffix="_transpose")
+    output_dir.write_text(code)
 
 if __name__ == '__main__':
     main()

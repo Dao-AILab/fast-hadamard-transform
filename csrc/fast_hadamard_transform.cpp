@@ -168,7 +168,7 @@ fast_hadamard_transform_12N(at::Tensor &x, float scale) {
 }
 
 at::Tensor
-fast_hadamard_transform_20N(at::Tensor &x, float scale) {
+fast_hadamard_transform_20N(at::Tensor &x, float scale, bool transpose) {
     auto input_type = x.scalar_type();
     TORCH_CHECK(input_type == at::ScalarType::Float || input_type == at::ScalarType::Half || input_type == at::ScalarType::BFloat16);
 
@@ -196,6 +196,7 @@ fast_hadamard_transform_20N(at::Tensor &x, float scale) {
 
     HadamardParamsBase params;
     set_hadamard_params(params, batch_size, dim, 20, x, out, scale);
+    params.transpose = transpose;
 
     // Otherwise the kernel will be launched from cuda:0 device
     // Cast to char to avoid compiler warning about narrowing
@@ -215,7 +216,7 @@ fast_hadamard_transform_20N(at::Tensor &x, float scale) {
 }
 
 at::Tensor
-fast_hadamard_transform_28N(at::Tensor &x, float scale) {
+fast_hadamard_transform_28N(at::Tensor &x, float scale, bool transpose) {
     auto input_type = x.scalar_type();
     TORCH_CHECK(input_type == at::ScalarType::Float || input_type == at::ScalarType::Half || input_type == at::ScalarType::BFloat16);
 
@@ -243,6 +244,7 @@ fast_hadamard_transform_28N(at::Tensor &x, float scale) {
 
     HadamardParamsBase params;
     set_hadamard_params(params, batch_size, dim, 28, x, out, scale);
+    params.transpose = transpose;
 
     // Otherwise the kernel will be launched from cuda:0 device
     // Cast to char to avoid compiler warning about narrowing
@@ -262,7 +264,7 @@ fast_hadamard_transform_28N(at::Tensor &x, float scale) {
 }
 
 at::Tensor
-fast_hadamard_transform_40N(at::Tensor &x, float scale) {
+fast_hadamard_transform_40N(at::Tensor &x, float scale, bool transpose) {
     auto input_type = x.scalar_type();
     TORCH_CHECK(input_type == at::ScalarType::Float || input_type == at::ScalarType::Half || input_type == at::ScalarType::BFloat16);
 
@@ -290,6 +292,7 @@ fast_hadamard_transform_40N(at::Tensor &x, float scale) {
 
     HadamardParamsBase params;
     set_hadamard_params(params, batch_size, dim, 40, x, out, scale);
+    params.transpose = transpose;
 
     // Otherwise the kernel will be launched from cuda:0 device
     // Cast to char to avoid compiler warning about narrowing
@@ -311,7 +314,16 @@ fast_hadamard_transform_40N(at::Tensor &x, float scale) {
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("fast_hadamard_transform", &fast_hadamard_transform, "Fast Hadamard transform");
     m.def("fast_hadamard_transform_12N", &fast_hadamard_transform_12N, "Fast Hadamard transform with dimension = 12 * power of 2");
-    m.def("fast_hadamard_transform_20N", &fast_hadamard_transform_20N, "Fast Hadamard transform with dimension = 20 * power of 2");
-    m.def("fast_hadamard_transform_28N", &fast_hadamard_transform_28N, "Fast Hadamard transform with dimension = 28 * power of 2");
-    m.def("fast_hadamard_transform_40N", &fast_hadamard_transform_40N, "Fast Hadamard transform with dimension = 40 * power of 2");
+    m.def("fast_hadamard_transform_20N", &fast_hadamard_transform_20N,
+          "Fast Hadamard transform with dimension = 20 * power of 2. "
+          "If transpose is true, multiply by the transpose of the transform matrix (which is not symmetric).",
+          pybind11::arg("x"), pybind11::arg("scale"), pybind11::arg("transpose") = false);
+    m.def("fast_hadamard_transform_28N", &fast_hadamard_transform_28N,
+          "Fast Hadamard transform with dimension = 28 * power of 2. "
+          "If transpose is true, multiply by the transpose of the transform matrix (which is not symmetric).",
+          pybind11::arg("x"), pybind11::arg("scale"), pybind11::arg("transpose") = false);
+    m.def("fast_hadamard_transform_40N", &fast_hadamard_transform_40N,
+          "Fast Hadamard transform with dimension = 40 * power of 2. "
+          "If transpose is true, multiply by the transpose of the transform matrix (which is not symmetric).",
+          pybind11::arg("x"), pybind11::arg("scale"), pybind11::arg("transpose") = false);
 }

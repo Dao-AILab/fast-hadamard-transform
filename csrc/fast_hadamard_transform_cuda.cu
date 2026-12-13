@@ -57,9 +57,11 @@ struct fast_hadamard_transform_12N_kernel_traits {
     static constexpr int kSmemSize = kSmemExchangeSize;
 };
 
-template<int kNThreads_, int kLogN_, typename input_t_>
+template<int kNThreads_, int kLogN_, typename input_t_, bool kTranspose_ = false>
 struct fast_hadamard_transform_20N_kernel_traits {
     using input_t = input_t_;
+    // Whether to multiply by the transpose of the 20 x 20 base matrix, which is not symmetric.
+    static constexpr bool kTranspose = kTranspose_;
     static constexpr int kNThreads = kNThreads_;
     static constexpr int kLogN = kLogN_;
     static constexpr int N = (1 << kLogN) * 20;
@@ -80,9 +82,11 @@ struct fast_hadamard_transform_20N_kernel_traits {
     static constexpr int kSmemSize = kSmemExchangeSize;
 };
 
-template<int kNThreads_, int kLogN_, typename input_t_>
+template<int kNThreads_, int kLogN_, typename input_t_, bool kTranspose_ = false>
 struct fast_hadamard_transform_28N_kernel_traits {
     using input_t = input_t_;
+    // Whether to multiply by the transpose of the 28 x 28 base matrix, which is not symmetric.
+    static constexpr bool kTranspose = kTranspose_;
     static constexpr int kNThreads = kNThreads_;
     static constexpr int kLogN = kLogN_;
     static constexpr int N = (1 << kLogN) * 28;
@@ -103,9 +107,11 @@ struct fast_hadamard_transform_28N_kernel_traits {
     static constexpr int kSmemSize = kSmemExchangeSize;
 };
 
-template<int kNThreads_, int kLogN_, typename input_t_>
+template<int kNThreads_, int kLogN_, typename input_t_, bool kTranspose_ = false>
 struct fast_hadamard_transform_40N_kernel_traits {
     using input_t = input_t_;
+    // Whether to multiply by the transpose of the 40 x 40 base matrix, which is not symmetric.
+    static constexpr bool kTranspose = kTranspose_;
     static constexpr int kNThreads = kNThreads_;
     static constexpr int kLogN = kLogN_;
     static constexpr int N = (1 << kLogN) * 40;
@@ -132,22 +138,40 @@ __device__ __forceinline__ void hadamard_mult_thread_chunk_12(float x[kNChunks][
     for (int c = 0; c < kNChunks; ++c) { hadamard_mult_thread_12(x[c]); }
 }
 
-template <int kNChunks>
+template <int kNChunks, bool kTranspose>
 __device__ __forceinline__ void hadamard_mult_thread_chunk_20(float x[kNChunks][20]) {
     #pragma unroll
-    for (int c = 0; c < kNChunks; ++c) { hadamard_mult_thread_20(x[c]); }
+    for (int c = 0; c < kNChunks; ++c) {
+        if constexpr (kTranspose) {
+            hadamard_mult_thread_20_transpose(x[c]);
+        } else {
+            hadamard_mult_thread_20(x[c]);
+        }
+    }
 }
 
-template <int kNChunks>
+template <int kNChunks, bool kTranspose>
 __device__ __forceinline__ void hadamard_mult_thread_chunk_28(float x[kNChunks][28]) {
     #pragma unroll
-    for (int c = 0; c < kNChunks; ++c) { hadamard_mult_thread_28(x[c]); }
+    for (int c = 0; c < kNChunks; ++c) {
+        if constexpr (kTranspose) {
+            hadamard_mult_thread_28_transpose(x[c]);
+        } else {
+            hadamard_mult_thread_28(x[c]);
+        }
+    }
 }
 
-template <int kNChunks>
+template <int kNChunks, bool kTranspose>
 __device__ __forceinline__ void hadamard_mult_thread_chunk_40(float x[kNChunks][40]) {
     #pragma unroll
-    for (int c = 0; c < kNChunks; ++c) { hadamard_mult_thread_40(x[c]); }
+    for (int c = 0; c < kNChunks; ++c) {
+        if constexpr (kTranspose) {
+            hadamard_mult_thread_40_transpose(x[c]);
+        } else {
+            hadamard_mult_thread_40(x[c]);
+        }
+    }
 }
 
 template<typename Ktraits>
@@ -208,11 +232,11 @@ void fast_hadamard_transform_kernel(HadamardParamsBase params) {
         if constexpr (kNChunks == 12) {
             hadamard_mult_thread_chunk_12<kNElts>(x_vals_transposed);
         } else if constexpr (kNChunks == 20) {
-            hadamard_mult_thread_chunk_20<kNElts>(x_vals_transposed);
+            hadamard_mult_thread_chunk_20<kNElts, Ktraits::kTranspose>(x_vals_transposed);
         } else if constexpr (kNChunks == 28) {
-            hadamard_mult_thread_chunk_28<kNElts>(x_vals_transposed);
+            hadamard_mult_thread_chunk_28<kNElts, Ktraits::kTranspose>(x_vals_transposed);
         } else if constexpr (kNChunks == 40) {
-            hadamard_mult_thread_chunk_40<kNElts>(x_vals_transposed);
+            hadamard_mult_thread_chunk_40<kNElts, Ktraits::kTranspose>(x_vals_transposed);
         } else {
             constexpr int kLogNChunks = cilog2(kNChunks);
             static_assert(1 << kLogNChunks == kNChunks, "kNChunks must be a power of 2");
@@ -226,6 +250,19 @@ void fast_hadamard_transform_kernel(HadamardParamsBase params) {
     }
 
     store_output<kNChunks, kNElts, input_t>(out, x_vals, params.dim, params.scale);
+}
+
+template<typename Ktraits>
+void fast_hadamard_transform_launch_kernel(HadamardParamsBase &params, cudaStream_t stream) {
+    constexpr int kSmemSize = Ktraits::kSmemSize;
+    dim3 grid(params.batch);
+    auto kernel = &fast_hadamard_transform_kernel<Ktraits>;
+    if (kSmemSize >= 48 * 1024) {
+        C10_CUDA_CHECK(cudaFuncSetAttribute(
+            kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, kSmemSize));
+        }
+    kernel<<<grid, Ktraits::kNThreads, kSmemSize, stream>>>(params);
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
 template<int kNThreads, int kLogN, typename input_t>
@@ -312,16 +349,10 @@ void fast_hadamard_transform_12N_cuda(HadamardParamsBase &params, cudaStream_t s
 
 template<int kNThreads, int kLogN, typename input_t>
 void fast_hadamard_transform_20N_launch(HadamardParamsBase &params, cudaStream_t stream) {
-    using Ktraits = fast_hadamard_transform_20N_kernel_traits<kNThreads, kLogN, input_t>;
-    constexpr int kSmemSize = Ktraits::kSmemSize;
-    dim3 grid(params.batch);
-    auto kernel = &fast_hadamard_transform_kernel<Ktraits>;
-    if (kSmemSize >= 48 * 1024) {
-        C10_CUDA_CHECK(cudaFuncSetAttribute(
-            kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, kSmemSize));
-        }
-    kernel<<<grid, Ktraits::kNThreads, kSmemSize, stream>>>(params);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    BOOL_SWITCH(params.transpose, kTranspose, [&] {
+        using Ktraits = fast_hadamard_transform_20N_kernel_traits<kNThreads, kLogN, input_t, kTranspose>;
+        fast_hadamard_transform_launch_kernel<Ktraits>(params, stream);
+    });
 }
 
 template<typename input_t>
@@ -349,16 +380,10 @@ void fast_hadamard_transform_20N_cuda(HadamardParamsBase &params, cudaStream_t s
 
 template<int kNThreads, int kLogN, typename input_t>
 void fast_hadamard_transform_28N_launch(HadamardParamsBase &params, cudaStream_t stream) {
-    using Ktraits = fast_hadamard_transform_28N_kernel_traits<kNThreads, kLogN, input_t>;
-    constexpr int kSmemSize = Ktraits::kSmemSize;
-    dim3 grid(params.batch);
-    auto kernel = &fast_hadamard_transform_kernel<Ktraits>;
-    if (kSmemSize >= 48 * 1024) {
-        C10_CUDA_CHECK(cudaFuncSetAttribute(
-            kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, kSmemSize));
-        }
-    kernel<<<grid, Ktraits::kNThreads, kSmemSize, stream>>>(params);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    BOOL_SWITCH(params.transpose, kTranspose, [&] {
+        using Ktraits = fast_hadamard_transform_28N_kernel_traits<kNThreads, kLogN, input_t, kTranspose>;
+        fast_hadamard_transform_launch_kernel<Ktraits>(params, stream);
+    });
 }
 
 template<typename input_t>
@@ -386,16 +411,10 @@ void fast_hadamard_transform_28N_cuda(HadamardParamsBase &params, cudaStream_t s
 
 template<int kNThreads, int kLogN, typename input_t>
 void fast_hadamard_transform_40N_launch(HadamardParamsBase &params, cudaStream_t stream) {
-    using Ktraits = fast_hadamard_transform_40N_kernel_traits<kNThreads, kLogN, input_t>;
-    constexpr int kSmemSize = Ktraits::kSmemSize;
-    dim3 grid(params.batch);
-    auto kernel = &fast_hadamard_transform_kernel<Ktraits>;
-    if (kSmemSize >= 48 * 1024) {
-        C10_CUDA_CHECK(cudaFuncSetAttribute(
-            kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, kSmemSize));
-        }
-    kernel<<<grid, Ktraits::kNThreads, kSmemSize, stream>>>(params);
-    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    BOOL_SWITCH(params.transpose, kTranspose, [&] {
+        using Ktraits = fast_hadamard_transform_40N_kernel_traits<kNThreads, kLogN, input_t, kTranspose>;
+        fast_hadamard_transform_launch_kernel<Ktraits>(params, stream);
+    });
 }
 
 template<typename input_t>
